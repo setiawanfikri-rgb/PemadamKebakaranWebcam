@@ -1,0 +1,812 @@
+<!doctype html>
+<html lang="id">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Padamkan Api</title>
+<meta name="claude:search" content="Game pemadam kebakaran berbahasa Indonesia. Webcam mengenali nozzle lewat kalibrasi, lalu gerakannya mengarahkan crosshair ke api di gedung. Tiga level usia. Bisa juga dengan mouse. Berjalan tanpa internet.">
+<style>
+[hidden]{display:none!important}
+:root{--bg:#101a33;--fg:#f4f6ff;--accent:#ffb020;--water:#5fd0ff;color-scheme:dark}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px system-ui,sans-serif;overflow:hidden}
+#wrap{position:relative;height:100%;touch-action:none;user-select:none;-webkit-user-select:none}
+canvas{display:block;width:100%;height:100%}
+#hud{position:absolute;top:10px;left:16px;right:16px;display:grid;grid-template-columns:repeat(3,1fr);gap:12px;pointer-events:none;font-weight:700}
+.bar{height:10px;background:#ffffff26;border-radius:6px;overflow:hidden;margin-top:4px}
+.bar i{display:block;height:100%;width:100%}
+#menu{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#101a33e6;text-align:center;padding:24px}
+h1{margin:0;font-size:2.2rem;color:var(--accent)}
+p{margin:0;max-width:34ch;line-height:1.5}
+button{font:700 1.1rem system-ui;padding:14px 32px;border:0;border-radius:8px;background:var(--accent);color:#101a33;cursor:pointer}
+button:focus-visible{outline:3px solid var(--water)}
+#menu{overflow:auto;justify-content:safe center;z-index:4}
+.alt{background:transparent;color:var(--fg);box-shadow:inset 0 0 0 2px var(--accent)}.link{background:none;color:var(--water);text-decoration:underline;padding:8px}
+button:disabled{opacity:.45;cursor:default}
+.tabs,.sw,#acts{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}
+#levels{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;width:min(680px,100%)}
+#levels button{display:grid;gap:4px;padding:14px 10px;font-weight:500;font-size:1rem;background:#ffffff12;color:var(--fg);box-shadow:inset 0 0 0 2px #ffffff40}#levels b{font-size:1.3rem}
+#levels button[aria-pressed=true]{background:var(--accent);color:#101a33;box-shadow:none}
+#view{position:fixed;right:10px;bottom:10px;width:200px;height:150px;border:2px solid var(--water);border-radius:8px;z-index:3}
+#mid{position:fixed;right:10px;bottom:168px;z-index:3;padding:8px 14px;font-size:.95rem}
+#setup{position:fixed;inset:0;z-index:5;background:#101a33f5;overflow:auto;padding:20px;display:flex;flex-direction:column;align-items:center;justify-content:safe center;gap:14px}
+#setup header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;width:min(960px,100%)}#setup h2{margin:0;font-size:1.7rem;color:var(--accent);flex:1}
+#sgrid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:20px;width:min(960px,100%);align-items:start}
+#feed{width:100%;height:auto;aspect-ratio:4/3;border-radius:12px;background:#0b1226}
+#sbody{display:grid;gap:12px;font-size:1.05rem}#sbody p{max-width:none}#sbody .t{font-size:1.8rem;line-height:1.15}#sbody button{padding:12px 16px;font-size:1.05rem}
+#sbody .sw button{display:flex;gap:8px;align-items:center;padding:8px 12px;font-size:.95rem}.sw i{width:22px;height:22px;border-radius:50%}.sw,#sbody .tabs{justify-content:flex-start}
+.warn{background:#5a3a08;border-radius:8px;padding:10px 12px}
+.prog{height:16px;border-radius:9px;background:#ffffff26;overflow:hidden}.prog i{display:block;height:100%;width:0;background:var(--accent)}
+.dots{display:flex;gap:8px}.dots i{flex:1;height:8px;border-radius:5px;background:#ffffff33}.dots .d{background:#5ee08a}.dots .n{background:var(--accent)}
+#chip{padding:4px 14px;border-radius:99px;font-weight:700;background:#4a5878}#chip.ok{background:#1d8a4a}#chip.bad{background:#b23a10}
+#setup.test{inset:auto 10px 10px auto;width:min(300px,90vw);padding:14px;border-radius:12px;box-shadow:0 0 0 2px var(--water)}#setup.test #sgrid{grid-template-columns:minmax(0,1fr);gap:10px}#setup.test h2{font-size:1.2rem;flex-basis:100%}#setup.test #feed{width:150px}
+@media(max-width:700px){#sgrid,#levels{grid-template-columns:minmax(0,1fr)}#feed{max-width:320px}}
+[hidden]{display:none!important}
+</style>
+<div id="wrap">
+<canvas id="view" width="240" height="180" hidden aria-label="Gambar webcam"></canvas>
+<canvas id="c" aria-label="Gedung terbakar"></canvas>
+<div id="hud">
+<div>Air<div class="bar"><i id="air" style="background:var(--water)"></i></div></div>
+<div>Gedung<div class="bar"><i id="hp" style="background:#5ee08a"></i></div></div>
+<div style="text-align:right"><span id="lv">1</span><br>Skor <span id="sc">0</span></div>
+</div>
+<div id="lost" hidden role="status" style="position:absolute;top:64px;left:0;right:0;text-align:center;font-weight:700;color:var(--accent);pointer-events:none">Nozzle tidak terlihat. Tunjukkan lagi ke kamera, permainan berhenti dulu.</div>
+<button id="mid" class="alt" hidden>Atur ulang tengah</button>
+<section id="setup" hidden><header><h2 id="stitle"></h2><span id="chip"></span><button class="alt" data-a="close">Tutup</button></header><div id="sgrid"><canvas id="feed" width="480" height="360" aria-label="Gambar webcam"></canvas><div id="sbody"></div></div></section>
+<div id="menu">
+<h1 id="title">Padamkan Api</h1>
+<p id="msg">Bidik api dengan nozzle. Air keluar sendiri saat crosshair mengenai api.</p>
+<div id="levels" role="group" aria-label="Pilih level"></div>
+<div id="cst" role="status"></div>
+<div id="acts"><button id="go">Kalibrasi nozzle</button><button id="recal" class="alt" hidden>Kalibrasi ulang</button><button id="camset" class="alt" hidden>Pakai webcam</button><button id="mouse" class="alt">Main dengan mouse</button></div>
+</div>
+</div>
+<script>
+const $=id=>document.getElementById(id),c=$('c'),ctx=c.getContext('2d');
+let g=ctx;
+let W,H,wins=[],drops=[],aim={x:0,y:0},press=false,keys={},run=false,water=100,hp=100,level=1,score=0,spread=0,last=0,dry=false,audio,noise,snd;
+function size(){const d=Math.min(devicePixelRatio||1,2),ow=W,oh=H;W=c.clientWidth;H=c.clientHeight;c.width=W*d;c.height=H*d;g.setTransform(d,0,0,d,0,0);if(ow){aim.x*=W/ow;aim.y*=H/oh}layout()}
+function layout(){const bw=Math.min(W-32,620),x0=(W-bw)/2,top=80,bh=H-top-130,cw=bw/4,ch=bh/3;
+for(let i=0;i<12;i++){const w=wins[i]||(wins[i]={f:0});w.x=x0+cw*(i%4)+cw*.18;w.y=top+ch*(i/4|0)+ch*.2;w.w=cw*.64;w.h=ch*.62}}
+function ignite(){const free=wins.filter(w=>w.f<=0);if(free.length){free[Math.random()*free.length|0].f=.45;burst('lowpass',150,1800,.8,.5)}}
+function start(){sound();score=hp<=0?0:score;wins.forEach(w=>w.f=w.s=0);drops=[];water=100;hp=100;spread=0;press=false;dry=false;
+for(let i=0;i<Math.min(2+level,9);i++)ignite();aim={x:W/2,y:H/2};run=true;$('menu').hidden=true}
+function sound(){try{if(!audio){audio=new AudioContext();const sr=audio.sampleRate;
+const buf=fn=>{const b=audio.createBuffer(1,sr*3,sr),d=b.getChannelData(0);fn(d);return b};
+const white=buf(d=>{for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1});
+const rumble=buf(d=>{let v=0;for(let i=0;i<d.length;i++){v=(v+.02*(Math.random()*2-1))/1.02;d[i]=v*3.5}});
+const crackle=buf(d=>{for(let n=0;n<90;n++){const at=Math.random()*(d.length-900)|0,a=.2+Math.random()*.8,len=80+Math.random()*700|0;for(let i=0;i<len;i++)d[at+i]+=(Math.random()*2-1)*a*Math.exp(-i/(len/6))}});
+const loop=(b,type,freq)=>{const s=audio.createBufferSource(),f=audio.createBiquadFilter(),a=audio.createGain();s.buffer=b;s.loop=true;f.type=type;f.frequency.value=freq;a.gain.value=0;s.connect(f).connect(a).connect(audio.destination);s.start();return a};
+noise=loop(white,'bandpass',1400);snd={rumble:loop(rumble,'lowpass',420),crackle:loop(crackle,'highpass',900),sizzle:loop(white,'highpass',4200),white}}
+audio.resume()}catch(e){}}
+function burst(type,f0,f1,dur,vol){if(!snd||audio.state!=='running')return;const t=audio.currentTime,s=audio.createBufferSource(),f=audio.createBiquadFilter(),a=audio.createGain();s.buffer=snd.white;f.type=type;
+f.frequency.setValueAtTime(f0,t);f.frequency.exponentialRampToValueAtTime(f1,t+dur);a.gain.setValueAtTime(.001,t);a.gain.exponentialRampToValueAtTime(vol,t+dur*.2);a.gain.exponentialRampToValueAtTime(.001,t+dur);s.connect(f).connect(a).connect(audio.destination);s.start(t);s.stop(t+dur)}
+function fireAudio(total,hit,spray){if(!snd)return;const t=audio.currentTime,set=(a,v)=>a.gain.setTargetAtTime(v,t,.08),k=Math.min(1,total/3);
+set(snd.rumble,total?.12+k*.25:0);set(snd.crackle,total?.15+k*.35:0);set(snd.sizzle,hit?.12:0);set(noise,spray?.08:0)}
+function end(win){run=false;press=false;fireAudio(0,false,false);
+$('title').textContent=win?'Api padam!':'Gedung hangus';
+$('msg').textContent=win?lv.name+' selesai. Skor '+score+'.':'Skor akhir '+score+'. Utamakan api yang paling besar.';
+$('go').textContent=win?'Level berikutnya':'Main lagi';const was=level;if(win)pick(Math.min(5,level+2));if(win&&was===level)$('go').textContent='Main lagi';menuUI(' ');$('menu').hidden=false;$('go').focus()}
+function point(e){if(ctl==='cam')return;const r=c.getBoundingClientRect();aim.x=e.clientX-r.left;aim.y=e.clientY-r.top-(e.pointerType==='touch'?60:0)}
+c.onpointerdown=e=>{press=true;point(e);c.setPointerCapture(e.pointerId)};
+c.onpointermove=point;c.onpointerup=c.onpointercancel=()=>press=false;
+onkeydown=e=>{if(run&&(e.key.startsWith('Arrow')||e.key===' '))e.preventDefault();keys[e.key]=true};
+onkeyup=e=>keys[e.key]=false;onblur=()=>{keys={};press=false};
+addEventListener('pointerdown',sound);addEventListener('keydown',sound);onresize=size;
+function update(dt){let pad,padFire=false;try{pad=[...navigator.getGamepads()].find(p=>p)}catch(e){}
+const mv=420*dt;
+if(pad){const ax=pad.axes[0]||0,ay=pad.axes[1]||0;if(Math.abs(ax)>.15)aim.x+=ax*mv*1.5;if(Math.abs(ay)>.15)aim.y+=ay*mv*1.5;padFire=!!(pad.buttons[0]?.pressed||pad.buttons[7]?.pressed)}
+aim.x+=((keys.ArrowRight?1:0)-(keys.ArrowLeft?1:0))*mv;aim.y+=((keys.ArrowDown?1:0)-(keys.ArrowUp?1:0))*mv;
+aim.x=Math.max(0,Math.min(W,aim.x));aim.y=Math.max(0,Math.min(H,aim.y));
+const want=onFire(dt);if(!want||water>=40)dry=false;if(water<=0)dry=true;
+const spray=want&&!dry;
+water=Math.max(0,Math.min(100,water+(spray?-18:30)*dt));
+if(spray)for(let i=0;i<4;i++){const t=.32;const n=Math.atan2(aim.y-H+20,aim.x-W/2),x=W/2+Math.cos(n)*78,y=H-20+Math.sin(n)*78;drops.push({x,y,vx:(aim.x-x)/t+(Math.random()-.5)*90,vy:(aim.y-y)/t+(Math.random()-.5)*90,t})}
+drops.forEach(d=>{d.x+=d.vx*dt;d.y+=d.vy*dt;d.t-=dt});drops=drops.filter(d=>d.t>0);
+let burning=0,total=0,wet=false;
+for(const w of wins){if(w.f<=0)continue;
+const hit=spray&&inFire(w);
+if(hit){wet=true;w.f-=.75*dt;if(w.f<=0){w.f=0;score+=100;burst('highpass',7000,900,.9,.35)}}else w.f=Math.min(1,w.f+(.04+level*.008)*dt);
+if(w.f>0){burning++;total+=w.f;hp-=w.f*(.9+level*.1)*dt}}
+fireAudio(total,wet,spray);spread+=dt;if(burning&&spread>Math.max(3,7-level*.5)){spread=0;ignite()}
+if(hp<=0){hp=0;end(false)}else if(!burning)end(true)}
+const IMG={};
+function tex(w,h,fn){const e=document.createElement('canvas');e.width=w;e.height=h;fn(e.getContext('2d'));return e}
+function grain(x,w,h,n){for(let i=0;i<n;i++){x.fillStyle=Math.random()<.5?'#0003':'#fff2';x.fillRect(Math.random()*w,Math.random()*h,1.5,1.5)}}
+IMG.nozzle=tex(284,315,x=>{x.lineJoin=x.lineCap='round';
+const cyl=(c1,c2,w)=>{const gr=x.createLinearGradient(143-w/2,0,143+w/2,0);gr.addColorStop(0,c1);gr.addColorStop(.32,c2);gr.addColorStop(1,c1);return gr};
+const block=(y,w,h,c1,c2,r=6)=>{x.fillStyle=cyl(c1,c2,w);x.beginPath();x.roundRect(143-w/2,y,w,h,r);x.fill();x.strokeStyle='#0b0d10';x.lineWidth=3;x.stroke()};
+const path=(d,fill,stroke,lw)=>{const p=new Path2D(d);if(fill){x.fillStyle=fill;x.fill(p)}x.strokeStyle=stroke;x.lineWidth=lw;x.stroke(p)};
+path('M168 172 C250 160 282 200 268 245 C258 280 205 285 168 262',null,'#0b0d10',30);path('M168 172 C250 160 282 200 268 245 C258 280 205 285 168 262',null,'#3b4048',22);path('M180 171 C235 166 268 195 262 232',null,'#8b939e',4);
+path('M118 178 L20 166 Q4 172 10 190 Q28 192 24 204 Q42 208 40 218 Q58 220 58 230 L118 224 Z','#2c3037','#0b0d10',4);path('M22 176 L108 188',null,'#7d8590',4);
+block(250,78,60,'#14171b','#59616c');block(268,88,14,'#0e1013','#474e58',4);
+block(150,70,104,'#1a1d22','#79828e',10);
+block(128,86,28,'#101215','#555d68');for(let i=108;i<184;i+=10){x.fillStyle='#8b939e';x.fillRect(i,132,3,20)}
+block(92,70,38,'#6d0f14','#e8434b',4);block(76,62,18,'#15181c','#5a626d',3);
+block(20,126,60,'#0c0e11','#454c56',14);for(let i=90;i<200;i+=14){x.fillStyle='#000a';x.fillRect(i,40,5,34)}
+x.fillStyle=cyl('#2a2f36','#aab3bf',126);x.beginPath();x.ellipse(143,24,63,20,0,0,7);x.fill();x.strokeStyle='#0b0d10';x.lineWidth=4;x.stroke();
+x.fillStyle='#050607';x.beginPath();x.ellipse(143,24,45,13,0,0,7);x.fill();x.fillStyle='#cfd6de';for(let i=0;i<16;i++){const a=i/16*6.283;x.beginPath();x.arc(143+Math.cos(a)*39,24+Math.sin(a)*11,3,0,7);x.fill()}
+x.fillStyle='#d9a521';x.beginPath();x.arc(143,166,7,0,7);x.fill();x.fillStyle='#b9c1cb';for(const y of [198,236]){x.beginPath();x.arc(162,y,8,0,7);x.fill()}});
+const brick=tex(128,64,x=>{x.fillStyle='#8d8078';x.fillRect(0,0,128,64);for(let r=0;r<4;r++)for(let n=-1;n<4;n++){x.fillStyle=`hsl(${10+Math.random()*10} ${35+Math.random()*15}% ${28+(n+4)%4*3}%)`;x.fillRect(n*32+(r%2)*16+1,r*16+1,30,14)}grain(x,128,64,900)});
+const road=tex(128,128,x=>{x.fillStyle='#2b2d33';x.fillRect(0,0,128,128);grain(x,128,128,2500)});
+const puff=(a,b)=>tex(64,64,x=>{const r=x.createRadialGradient(32,32,0,32,32,32);r.addColorStop(0,a);r.addColorStop(1,b);x.fillStyle=r;x.fillRect(0,0,64,64)});
+const P=[puff('#fff3a0','#ffb00000'),puff('#ff9a1f','#ff500000'),puff('#e8321a','#90000000')],smoke=puff('#1a1a1acc','#1a1a1a00'),soot=puff('#000e','#0000'),glow=puff('#ff8a2099','#ff500000'),mist=puff('#dff6ffcc','#9fdcff00');
+function spr(s,x,y,w,h=w){g.drawImage(s,x-w/2,y-h/2,w,h)}
+function smokeOf(w,t){const cx=w.x+w.w/2,by=w.y+w.h;
+for(let i=0;i<6;i++){const p=(t*.35+i/6)%1;g.globalAlpha=(1-p)*w.f*.8;spr(smoke,cx+Math.sin(i*2+t)*w.w*.3+p*20,by-w.h*(.8+p*1.6),w.w*(.5+p))}
+g.globalAlpha=1}
+function flame(w,t){const cx=w.x+w.w/2,by=w.y+w.h,s=.35+w.f*.75;
+g.globalAlpha=1;g.globalCompositeOperation='lighter';spr(glow,cx,by-w.h*.4,w.w*2.2*s);
+if(IMG.api){const fh=w.h*1.5*s*(1+Math.sin(t*11+w.x)*.08);g.globalCompositeOperation='source-over';g.drawImage(IMG.api,cx-w.w*s/2,by-fh,w.w*s,fh)}
+else for(let i=0;i<30;i++){const p=(t*(1.1+i%5*.12)+i*.137)%1,off=((i*.618)%1-.5)*w.w*.85*s;g.globalAlpha=(1-p)*.85;spr(P[p<.3?0:p<.6?1:2],cx+off*(1-p*.6)+Math.sin(t*6+i)*4,by-6-p*w.h*1.35*s,w.w*.55*s*(1-p*.6),w.w*.75*s*(1-p*.6))}
+g.globalAlpha=1;g.globalCompositeOperation='source-over'}
+function nozzle(){const a=Math.atan2(aim.y-H+20,aim.x-W/2);
+g.lineCap='round';g.strokeStyle='#7d1f17';g.lineWidth=30;g.beginPath();g.moveTo(W/2+70,H+30);g.quadraticCurveTo(W/2+50,H-20,W/2,H-20);g.stroke();g.strokeStyle='#c8362b';g.lineWidth=20;g.stroke();
+g.save();g.translate(W/2,H-20);g.rotate(a+Math.PI/2);
+if(IMG.nozzle)g.drawImage(IMG.nozzle,-57,-80,113,125);else{
+const metal=(c1,c2)=>{const m=g.createLinearGradient(-18,0,18,0);m.addColorStop(0,c1);m.addColorStop(.35,c2);m.addColorStop(1,c1);return m};
+const part=(b,t,y0,y1,fill)=>{g.fillStyle=fill;g.beginPath();g.moveTo(-b,y0);g.lineTo(-t,y1);g.lineTo(t,y1);g.lineTo(b,y0);g.fill()};
+part(17,17,12,-8,metal('#6b4a12','#ffdc7a'));part(14,9,-8,-54,metal('#4d565f','#eef4fa'));part(12,12,-54,-70,metal('#6b4a12','#ffdc7a'));
+g.fillStyle='#22262b';for(let y=8;y>-8;y-=5)g.fillRect(-17,y,34,2)}
+g.restore()}
+let dec,decKey;
+function decor(){const key=W+'x'+H;if(decKey===key)return dec;decKey=key;let seed=7;const R=()=>(seed=seed*16807%2147483647)/2147483647;
+const bw=Math.min(W-32,620),x0=(W-bw)/2,top=80,bh=H-top-130,ch=bh/3,box=[],cracks=[],add=(x,y,w,h,col,hi,ro,me=0)=>box.push({x,y,w,h,col,m:`rgb(${hi},${ro},${me})`});
+for(let j=0;j<3;j++){const y=top+ch*j+ch*.93;add(x0-4,y,bw+8,7,'#a79d92',250,190);add(x0-4,y+7,bw+8,3,'#5d554f',180,200)}
+wins.forEach((w,i)=>{add(w.x-6,w.y-11,w.w+12,8,'#b5aa9e',245,185);if(i%5===2){const h=Math.min(18,ch*.12),x=w.x+w.w*.15,y=w.y+w.h+7;add(x,y,w.w*.7,h,'#9aa1a6',255,90,190);for(let k=4;k<h-2;k+=4)add(x+4,y+k,w.w*.7-8,2,'#4b5156',190,110,180)}});
+add(x0+5,72,7,H-192,'#4a5258',250,80,220);for(let y=100;y<H-130;y+=70)add(x0+3,y,11,5,'#2f353a',255,90,220);
+for(let n=0;n<7;n++){let x=x0+20+R()*(bw-40),y=90+R()*bh*.85;const p=[[x,y]];for(let k=0;k<7;k++){x+=(R()-.5)*16;y+=3+R()*9;p.push([x,y])}cracks.push(p)}
+const dirt=tex(Math.ceil(W),Math.ceil(H),c=>{const blob=(x,y,r,col)=>{const g2=c.createRadialGradient(x,y,0,x,y,r);g2.addColorStop(0,col);g2.addColorStop(1,'#0000');c.fillStyle=g2;c.fillRect(x-r,y-r,r*2,r*2)};
+for(let n=0;n<45;n++)blob(x0+R()*bw,80+R()*bh,8+R()*38,R()<.7?'#140d0866':'#d8cbb833');
+for(let n=0;n<70;n++){const x=x0+R()*bw,y=top+ch*(R()*3|0)+ch*.96,len=10+R()*ch*.5,g2=c.createLinearGradient(0,y,0,y+len);g2.addColorStop(0,'#120d0a88');g2.addColorStop(1,'#0000');c.fillStyle=g2;c.fillRect(x,y,1+R()*4,len)}
+for(let n=0;n<260;n++){const y=H-122-R()*R()*60;c.fillStyle=`hsla(${75+R()*30},35%,${18+R()*18}%,.55)`;c.beginPath();c.arc(x0+R()*bw,y,1+R()*3,0,7);c.fill()}});
+return dec={box,cracks,dirt,x0,bw}}
+function crackPaths(c,col){c.strokeStyle=col;c.lineWidth=1.5;for(const p of decor().cracks){c.beginPath();p.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y));c.stroke()}}
+function drawDecor(){const d=decor();for(const b of d.box){g.fillStyle=b.col;g.fillRect(b.x,b.y,b.w,b.h)}}
+function scene(){const bw=Math.min(W-32,620),x0=(W-bw)/2;
+if(IMG.gedung)g.drawImage(IMG.gedung,x0,72,bw,H-192);else{g.fillStyle=g.createPattern(brick,'repeat');g.fillRect(x0,72,bw,H-192);
+const sh=g.createLinearGradient(x0,0,x0+bw,0);sh.addColorStop(0,'#0007');sh.addColorStop(.3,'#0000');sh.addColorStop(1,'#0006');g.fillStyle=sh;g.fillRect(x0,72,bw,H-192);
+g.fillStyle='#b9aea4';g.fillRect(x0-6,66,bw+12,10)}
+g.fillStyle=g.createPattern(road,'repeat');g.fillRect(0,H-120,W,120);
+g.drawImage(decor().dirt,0,0,W,H);crackPaths(g,'#160e0ab0');
+for(const w of wins){w.s=Math.max(w.s||0,w.f);if(w.s){g.globalAlpha=w.s*.85;spr(soot,w.x+w.w/2,w.y,w.w*1.7,w.h*1.6);g.globalAlpha=1}
+const gl=g.createLinearGradient(w.x,w.y,w.x+w.w,w.y+w.h);gl.addColorStop(0,w.f>0?'#5a1c0c':'#6f93c4');gl.addColorStop(.5,w.f>0?'#2a0d08':'#1b2744');gl.addColorStop(1,w.f>0?'#8a3410':'#2d4470');
+g.fillStyle=gl;g.fillRect(w.x,w.y,w.w,w.h);g.strokeStyle='#cfc8bd';g.lineWidth=4;g.strokeRect(w.x,w.y,w.w,w.h);g.lineWidth=2;g.beginPath();g.moveTo(w.x+w.w/2,w.y);g.lineTo(w.x+w.w/2,w.y+w.h);g.stroke();g.fillStyle='#a89f93';g.fillRect(w.x-5,w.y+w.h,w.w+10,6)}
+drawDecor()}
+function water_(){g.lineCap='round';for(const d of drops){const far=Math.max(0,d.t/.32),r=2+far*4;
+if(IMG.air)spr(IMG.air,d.x,d.y,r*3);else{g.strokeStyle='#8fdcff';g.globalAlpha=.55;g.lineWidth=r;g.beginPath();g.moveTo(d.x,d.y);g.lineTo(d.x-d.vx*.028,d.y-d.vy*.028);g.stroke();g.globalAlpha=1;if(d.t<.07)spr(mist,d.x,d.y,22)}}
+}
+const A=document.createElement('canvas'),M=document.createElement('canvas'),E=document.createElement('canvas'),O=document.createElement('canvas');
+const ax=A.getContext('2d'),mx=M.getContext('2d'),ex=E.getContext('2d'),main=ctx,HQ=location.search.includes('hq');
+const gl=O.getContext('webgl',{antialias:false});let fx=!!gl,prog,maps,U={},slow=0,frames=0;
+const FS=`precision mediump float;varying vec2 v;uniform sampler2D A,M,E;uniform vec2 res;uniform float t;uniform vec3 L[12];
+float hs(vec2 p){return fract(sin(dot(p,vec2(12.99,78.23)))*43758.5);}
+float nz(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hs(i),hs(i+vec2(1,0)),f.x),mix(hs(i+vec2(0,1)),hs(i+1.),f.x),f.y);}
+vec3 brdf(vec3 N,vec3 l,vec3 base,float r,float m){vec3 V=vec3(0,0,1),h=normalize(l+V);
+float nl=max(dot(N,l),0.),nv=max(dot(N,V),.001),nh=max(dot(N,h),0.),vh=max(dot(V,h),0.);
+float a=r*r,a2=a*a,d=nh*nh*(a2-1.)+1.,D=a2/(3.1416*d*d+1e-4),k=(r+1.)*(r+1.)/8.;
+float G=nl/(nl*(1.-k)+k)*nv/(nv*(1.-k)+k);vec3 F0=mix(vec3(.04),base,m),F=F0+(1.-F0)*pow(1.-vh,5.);
+return ((1.-F)*(1.-m)*base/3.1416+D*G*F/(4.*nl*nv+1e-3))*nl;}
+float fbm(vec2 p){return .5*nz(p)+.3*nz(p*2.13)+.2*nz(p*4.37);}
+float shadow(vec2 p,vec3 lp,float h0){vec2 d=lp.xy-p;float len=length(d),reach=min(len,70.),z0=h0*30.,s=1.;
+for(int k=1;k<=7;k++){float a=float(k)/7.*reach/max(len,1.);vec2 q=p+d*a;float h=texture2D(M,vec2(q.x/res.x,1.-q.y/res.y)).r*30.;
+s*=1.-.6*smoothstep(1.,6.,h-(z0+(lp.z-z0)*a));}return s;}
+void main(){vec2 p=vec2(v.x,1.-v.y)*res,px=1.5/res;
+vec3 base=pow(texture2D(A,v).rgb,vec3(2.2));vec4 m=texture2D(M,v);
+float hx=texture2D(M,v+vec2(px.x,0)).r-texture2D(M,v-vec2(px.x,0)).r,hy=texture2D(M,v-vec2(0,px.y)).r-texture2D(M,v+vec2(0,px.y)).r;
+float gn=nz(p*.45);vec3 N=normalize(vec3(-hx*4.+(nz(p*.45+vec2(.6,0))-gn)*.9*m.g,-hy*4.+(nz(p*.45+vec2(0,.6))-gn)*.9*m.g,1));float r=clamp(m.g,.08,1.),me=m.b;
+vec3 moon=normalize(vec3(-.6,-.7,.6)),col=base*vec3(.16,.22,.34)+brdf(N,moon,base,r,me)*vec3(.9,1.15,1.6)*2.2*shadow(p,vec3(p+vec2(-60,-70),70.),m.r);
+vec3 vol=vec3(0);float haze=.55+.9*nz(p*.012+vec2(t*.15,t*.5))*nz(p*.031+vec2(-t*.2,t*.8));
+for(int i=0;i<12;i++){float f=L[i].z;if(f<=0.)continue;
+float fl=.85+.3*nz(vec2(t*9.,float(i)*7.));vec3 d=vec3(L[i].xy-p,55.);float q=length(d);
+col+=brdf(N,d/q,base,r,me)*vec3(1,.42,.12)*f*fl*22./(1.+q*q/6000.)*shadow(p,vec3(L[i].xy,55.),m.r);
+float s=length(L[i].xy-p);vol+=vec3(1,.35,.08)*f*fl*haze*.3/(1.+s*s/3500.);}
+vec2 rel=p-vec2(-.1*res.x,-.25*res.y);float ang=atan(rel.y,rel.x);
+float ray=smoothstep(.45,.9,nz(vec2(ang*22.,t*.12)))*exp(-length(rel)/(res.y*.8));vol+=vec3(.25,.4,.75)*ray*haze*.3;
+for(int i=0;i<12;i++){float f=L[i].z;if(f<=0.)continue;
+float up=L[i].y-p.y+8.;if(up<=0.||up>330.)continue;
+vec2 w=vec2(p.x*.028,p.y*.022+t*1.1);float dx=p.x-L[i].x+(fbm(w*.6+float(i))-.5)*up*.7-up*.12,wd=16.+up*.28;
+float den=exp(-dx*dx/(wd*wd))*smoothstep(0.,35.,up)*exp(-up/230.)*smoothstep(.2,.75,fbm(w+fbm(w*1.7)))*min(1.,f*1.6);
+col=mix(col,vec3(.035,.032,.035)+vec3(.45,.15,.03)*exp(-up/55.),clamp(den*2.2,0.,.88));}
+float fog=smoothstep(res.y-190.,res.y-60.,p.y)*fbm(vec2(p.x*.012-t*.25,p.y*.03));col=mix(col,vec3(.09,.11,.16),fog*.4);
+vec3 em=texture2D(E,v).rgb,bl=vec3(0);
+for(int i=0;i<12;i++){float a=float(i)*.5236;vec2 o=vec2(cos(a),sin(a))/res;bl+=texture2D(E,v+o*7.).rgb+texture2D(E,v+o*18.).rgb;}
+col+=pow(em,vec3(2.2))*1.6+pow(bl/24.,vec3(2.2))*1.8+vol;
+col*=.95;col=clamp(col*(2.51*col+.03)/(col*(2.43*col+.59)+.14),0.,1.);col=pow(col,vec3(1./2.2));
+float lu=dot(col,vec3(.21,.72,.07));col=mix(vec3(lu),col,1.12);
+col+=mix(vec3(-.025,.01,.045),vec3(.045,.01,-.035),smoothstep(.15,.75,lu));
+col=mix(col,col*col*(3.-2.*col),.25);
+vec2 c=v-.5;col*=1.-dot(c,c)*.7;col+=(hs(p+fract(t))-.5)*.025;gl_FragColor=vec4(col,1);}`;
+function initGL(){const sh=(ty,src)=>{const s=gl.createShader(ty);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));return s};
+prog=gl.createProgram();gl.attachShader(prog,sh(gl.VERTEX_SHADER,'attribute vec2 a;varying vec2 v;void main(){v=a*.5+.5;gl_Position=vec4(a,0,1);}'));gl.attachShader(prog,sh(gl.FRAGMENT_SHADER,FS));gl.linkProgram(prog);
+if(!gl.getProgramParameter(prog,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(prog));gl.useProgram(prog);
+gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
+gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);
+maps=[A,M,E].map((cv,i)=>{const x=gl.createTexture();gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,x);
+for(const [k,val] of [[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE],[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR]])gl.texParameteri(gl.TEXTURE_2D,k,val);
+gl.uniform1i(gl.getUniformLocation(prog,['A','M','E'][i]),i);return x});
+for(const n of ['res','t','L'])U[n]=gl.getUniformLocation(prog,n)}
+if(fx)try{initGL()}catch(e){console.warn(e);fx=false}
+O.addEventListener('webglcontextlost',()=>fx=false);
+const height=tex(128,64,x=>{x.fillStyle='rgb(40,240,0)';x.fillRect(0,0,128,64);for(let r=0;r<4;r++)for(let n=-1;n<4;n++){x.fillStyle=`rgb(${140+Math.random()*30|0},215,0)`;x.fillRect(n*32+(r%2)*16+1,r*16+1,30,14)}
+for(let i=0;i<700;i++){x.fillStyle=Math.random()<.5?'#0002':'#f002';x.fillRect(Math.random()*128,Math.random()*64,2,2)}});
+const wet=tex(128,128,x=>{x.fillStyle='rgb(60,110,0)';x.fillRect(0,0,128,128);for(let i=0;i<1800;i++){x.fillStyle=`rgb(${30+Math.random()*90|0},${40+Math.random()*120|0},0)`;x.fillRect(Math.random()*128,Math.random()*128,2,2)}});
+function material(){const bw=Math.min(W-32,620),x0=(W-bw)/2,box=(c,x,y,w,h)=>{mx.fillStyle=c;mx.fillRect(x,y,w,h)};
+box('rgb(0,255,0)',0,0,W,H);box(mx.createPattern(height,'repeat'),x0,72,bw,H-192);box('rgb(220,180,0)',x0-6,66,bw+12,10);box(mx.createPattern(wet,'repeat'),0,H-120,W,120);
+crackPaths(mx,'rgb(20,235,0)');for(const w of wins){box('rgb(230,140,0)',w.x-3,w.y-3,w.w+6,w.h+6);box('rgb(60,28,0)',w.x+3,w.y+3,w.w-6,w.h-6);box('rgb(200,140,0)',w.x+w.w/2-2,w.y,4,w.h);box('rgb(255,170,0)',w.x-5,w.y+w.h,w.w+10,6)}
+for(const b of decor().box){mx.fillStyle=b.m;mx.fillRect(b.x,b.y,b.w,b.h)}
+mx.save();mx.translate(W/2,H-20);mx.rotate(Math.atan2(aim.y-H+20,aim.x-W/2)+Math.PI/2);
+if(IMG.nozzle){if(!IMG.mat)IMG.mat=tex(284,315,x=>{x.drawImage(IMG.nozzle,0,0,284,315);x.globalCompositeOperation='source-in';x.fillStyle='rgb(150,85,140)';x.fillRect(0,0,284,315)});mx.drawImage(IMG.mat,-57,-80,113,125);mx.restore();return}
+const m=mx.createLinearGradient(-17,0,17,0);m.addColorStop(0,'rgb(60,75,255)');m.addColorStop(.5,'rgb(235,65,255)');m.addColorStop(1,'rgb(60,75,255)');
+mx.fillStyle=m;mx.beginPath();mx.moveTo(-17,12);mx.lineTo(-12,-70);mx.lineTo(12,-70);mx.lineTo(17,12);mx.fill();mx.restore()}
+function crosshair(){g.strokeStyle='#fff';g.lineWidth=2;g.beginPath();g.arc(aim.x,aim.y,16,0,7);g.moveTo(aim.x-24,aim.y);g.lineTo(aim.x+24,aim.y);g.moveTo(aim.x,aim.y-24);g.lineTo(aim.x,aim.y+24);g.stroke()}
+function draw(t){if(!fx){g=main;g.clearRect(0,0,W,H);scene();for(const w of wins)if(w.f>0){smokeOf(w,t);flame(w,t)}water_();nozzle();crosshair();return}
+const d=Math.min(devicePixelRatio||1,1.25),pw=Math.round(W*d),ph=Math.round(H*d);
+if(A.width!==pw||A.height!==ph){for(const cv of [A,M,E,O]){cv.width=pw;cv.height=ph}gl.viewport(0,0,pw,ph)}
+for(const x of [ax,mx,ex])x.setTransform(d,0,0,d,0,0);
+g=ax;g.fillStyle='#0d1730';g.fillRect(0,0,W,H);scene();for(const w of wins)if(w.f>0)smokeOf(w,t);nozzle();material();
+g=ex;g.fillStyle='#000';g.fillRect(0,0,W,H);for(const w of wins)if(w.f>0)flame(w,t);water_();
+[A,M,E].forEach((cv,i)=>{gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,maps[i]);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,cv)});
+gl.uniform2f(U.res,W,H);gl.uniform1f(U.t,t%1000);gl.uniform3fv(U.L,wins.flatMap(w=>[w.x+w.w/2,w.y+w.h*.6,w.f]));gl.drawArrays(gl.TRIANGLES,0,3);
+g=main;g.drawImage(O,0,0,W,H);crosshair()}
+function loop(ms){const raw=Math.min((ms-last)/1000,.25),dt=Math.min(raw,.05);last=ms;camAim(raw);if(run&&!lost())update(dt);else if(run){drops=[];fireAudio(wins.reduce((s,w)=>s+w.f,0),false,false)}if(fx&&!HQ&&run){frames++;slow+=dt>.04;if(frames>=120){if(slow>60)fx=false;frames=slow=0}}if(!stage||stage==='test')draw(ms/1000);
+$('air').style.width=water+'%';$('hp').style.width=hp+'%';$('lv').textContent=lv.name;$('lost').hidden=!(run&&lost());$('sc').textContent=score;requestAnimationFrame(loop)}
+const TRACK={w:192,h:144,lostAfter:.3,deadZone:.035};
+const LEVELS=[{n:1,age:'4–6 tahun',name:'Penjaga Cilik',diff:'Mudah',hit:1.6,curve:.9,smooth:1.35,note:'3 titik api, target besar'},
+{n:3,age:'7–9 tahun',name:'Petugas Muda',diff:'Normal',hit:1.15,curve:1,smooth:1,note:'5 titik api, target sedang'},
+{n:5,age:'10–12 tahun',name:'Kapten Muda',diff:'Menantang',hit:.8,curve:1.2,smooth:.85,note:'7 titik api, target kecil'}];
+let lv=LEVELS[0];
+const FH=(()=>{
+  // js/webcam/tracker.js
+  function hsv(r, g, b) {
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+    let h = 0;
+    if (d > 0) {
+      if (mx === r) h = (g - b) / d % 6;
+      else if (mx === g) h = (b - r) / d + 2;
+      else h = (r - g) / d + 4;
+      h *= 60;
+      if (h < 0) h += 360;
+    }
+    return [h, mx ? d / mx : 0, mx / 255];
+  }
+  var hueDist = (a, b) => {
+    const d = Math.abs(a - b) % 360;
+    return d > 180 ? 360 - d : d;
+  };
+  var PRESETS = [
+    { name: "Hijau", css: "#22b24c", h: 138, s: 0.6 },
+    { name: "Biru", css: "#1f7ae0", h: 212, s: 0.65 },
+    { name: "Merah muda", css: "#f0348c", h: 332, s: 0.62 },
+    { name: "Kuning", css: "#ffd21f", h: 50, s: 0.65 }
+  ];
+  var ColorTracker = class {
+    constructor(target = PRESETS[0]) {
+      this.kind = "color";
+      this.setTarget(target);
+    }
+    setTarget(t) {
+      this.h = t.h;
+      this.s = t.s;
+      this.v = t.v ?? 0.6;
+      this.last = null;
+      this.misses = 0;
+      this.ignore = null;
+    }
+    /** Mempelajari warna dari lingkaran contoh. */
+    static learn(img, cx, cy, r) {
+      const { data, width: W, height: H2 } = img, hist = new Float32Array(36), px = [];
+      for (let y = Math.max(0, cy - r | 0); y < Math.min(H2, cy + r); y++)
+        for (let x = Math.max(0, cx - r | 0); x < Math.min(W, cx + r); x++) {
+          if ((x - cx) ** 2 + (y - cy) ** 2 > r * r) continue;
+          const i = (y * W + x) * 4, c = hsv(data[i], data[i + 1], data[i + 2]);
+          if (c[1] < 0.25 || c[2] < 0.15) continue;
+          px.push(c);
+          hist[Math.min(35, c[0] / 10 | 0)] += c[1] * c[1];
+        }
+      const total = Math.PI * r * r;
+      if (px.length < total * 0.12) return { ok: false, reason: "Warnanya kurang cerah. Coba warna hijau, biru, atau merah muda terang." };
+      let best = 0, bv = -1;
+      for (let i = 0; i < 36; i++) {
+        const v2 = hist[i] + 0.6 * (hist[(i + 1) % 36] + hist[(i + 35) % 36]);
+        if (v2 > bv) {
+          bv = v2;
+          best = i;
+        }
+      }
+      const h0 = best * 10 + 5;
+      let sx = 0, sy = 0, s = 0, v = 0, n = 0;
+      for (const c of px) if (hueDist(c[0], h0) < 18) {
+        const a = c[0] * Math.PI / 180;
+        sx += Math.cos(a) * c[1];
+        sy += Math.sin(a) * c[1];
+        s += c[1];
+        v += c[2];
+        n++;
+      }
+      if (n < total * 0.08) return { ok: false, reason: "Dekatkan bagian yang berwarna ke lingkaran, lalu coba lagi." };
+      let h = Math.atan2(sy, sx) * 180 / Math.PI;
+      if (h < 0) h += 360;
+      return { ok: true, target: { h, s: s / n, v: v / n } };
+    }
+    /** Benda diam berwarna sama di latar (buku, tirai) dicatat supaya tidak dikira marker. */
+    learnBackground(img) {
+      const { width: W, height: H2 } = img, N2 = W * H2;
+      this.ignore = null;
+      this.last = { x: 0.5, y: 0.5 };
+      const r = this.process(img);
+      if (!r.found) {
+        this.last = null;
+        return;
+      }
+      const ig = new Uint8Array(N2), m = this.mask, keep = this.bestId;
+      let n = 0;
+      for (let i = 0; i < N2; i++) if (m[i] && m[i] !== keep) {
+        const x = i % W, y = i / W | 0;
+        n++;
+        for (let yy = Math.max(0, y - 3); yy <= Math.min(H2 - 1, y + 3); yy++) for (let xx = Math.max(0, x - 3); xx <= Math.min(W - 1, x + 3); xx++) {
+          const j = yy * W + xx;
+          if (m[j] !== keep) ig[j] = 1;
+        }
+      }
+      this.ignore = ig;
+      return n / N2;
+    }
+    process(img) {
+      const { data, width: W, height: H2 } = img, N2 = W * H2;
+      if (!this.mask || this.mask.length !== N2) {
+        this.mask = new Uint8Array(N2);
+        this.stack = new Int32Array(N2);
+      }
+      const mask = this.mask, sMin = Math.max(0.26, this.s * 0.5), vMin = 0.16, tol = 19;
+      let total = 0;
+      const ig = this.ignore;
+      for (let i = 0, j = 0; i < N2; i++, j += 4) {
+        const r = data[j], g = data[j + 1], b = data[j + 2];
+        const mx = r > g ? r > b ? r : b : g > b ? g : b, mn = r < g ? r < b ? r : b : g < b ? g : b, d = mx - mn;
+        mask[i] = 0;
+        if (ig && ig[i]) continue;
+        if (mx < vMin * 255 || d < sMin * mx) continue;
+        let h = mx === r ? (g - b) / d : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+        h *= 60;
+        if (h < 0) h += 360;
+        if (hueDist(h, this.h) < tol) {
+          mask[i] = 1;
+          total++;
+        }
+      }
+      let best = null, bestScore = 0, id = 1;
+      const st = this.stack;
+      for (let i = 0; i < N2; i++) {
+        if (mask[i] !== 1) continue;
+        let sp = 0, n = 0, mx = 0, my = 0, x0 = W, x1 = 0, y0 = H2, y1 = 0;
+        id = id >= 250 ? 2 : id + 1;
+        st[sp++] = i;
+        mask[i] = id;
+        while (sp) {
+          const p = st[--sp], x2 = p % W, y2 = p / W | 0;
+          n++;
+          mx += x2;
+          my += y2;
+          if (x2 < x0) x0 = x2;
+          if (x2 > x1) x1 = x2;
+          if (y2 < y0) y0 = y2;
+          if (y2 > y1) y1 = y2;
+          if (x2 > 0 && mask[p - 1] === 1) {
+            mask[p - 1] = id;
+            st[sp++] = p - 1;
+          }
+          if (x2 < W - 1 && mask[p + 1] === 1) {
+            mask[p + 1] = id;
+            st[sp++] = p + 1;
+          }
+          if (y2 > 0 && mask[p - W] === 1) {
+            mask[p - W] = id;
+            st[sp++] = p - W;
+          }
+          if (y2 < H2 - 1 && mask[p + W] === 1) {
+            mask[p + W] = id;
+            st[sp++] = p + W;
+          }
+        }
+        if (n < 9 || n > N2 * 0.35) continue;
+        const fill = n / ((x1 - x0 + 1) * (y1 - y0 + 1)), x = (mx / n + 0.5) / W, y = (my / n + 0.5) / H2;
+        let score = Math.min(n, 700) ** 0.6 * (0.4 + fill);
+        if (this.last) score *= 0.25 + Math.exp(-(((x - this.last.x) ** 2 + (y - this.last.y) ** 2) * 22));
+        if (score > bestScore) {
+          bestScore = score;
+          best = { x, y, n, fill };
+          this.bestId = id;
+        }
+      }
+      if (!best) {
+        if (++this.misses > 12) this.last = null;
+        return { found: false, conf: 0, clutter: 0 };
+      }
+      this.misses = 0;
+      this.last = best;
+      const clutter = Math.max(0, total - best.n) / (total || 1);
+      const conf = Math.min(1, 0.3 + best.n / 60) * Math.min(1, 0.45 + best.fill) * (1 - 0.4 * clutter);
+      return { found: conf > 0.2, x: best.x, y: best.y, size: Math.sqrt(best.n / N2), conf, clutter };
+    }
+  };
+  var PatternTracker = class {
+    constructor() {
+      this.kind = "pattern";
+      this.t0 = null;
+      this.last = null;
+      this.w = 96;
+      this.h = 72;
+      this.k = 13;
+    }
+    gray(img) {
+      const { data, width: W, height: H2 } = img, w = this.w, h = this.h, g = this.g ||= new Float32Array(w * h);
+      const fx = W / w, fy = H2 / h;
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        let s = 0, n = 0;
+        for (let yy = y * fy | 0; yy < (y + 1) * fy; yy++) for (let xx = x * fx | 0; xx < (x + 1) * fx; xx++) {
+          const i = (yy * W + xx) * 4;
+          s += data[i] * 0.3 + data[i + 1] * 0.59 + data[i + 2] * 0.11;
+          n++;
+        }
+        g[y * w + x] = s / n;
+      }
+      return g;
+    }
+    patch(g, px, py) {
+      const k = this.k, t = new Float32Array(k * k);
+      let m = 0;
+      for (let y = 0; y < k; y++) for (let x = 0; x < k; x++) m += t[y * k + x] = g[(py + y) * this.w + px + x];
+      m /= k * k;
+      let v = 0;
+      for (let i = 0; i < t.length; i++) {
+        t[i] -= m;
+        v += t[i] * t[i];
+      }
+      v = Math.sqrt(v);
+      for (let i = 0; i < t.length; i++) t[i] /= v || 1;
+      return { t, std: v / k };
+    }
+    learn(img, cx, cy) {
+      const g = this.gray(img), px = Math.round(cx / img.width * this.w - this.k / 2), py = Math.round(cy / img.height * this.h - this.k / 2);
+      const p = this.patch(g, px, py);
+      if (p.std < 9) return { ok: false, reason: "Benda kurang berpola. Pilih benda yang bergambar atau bergaris." };
+      this.t0 = p.t;
+      this.t1 = p.t;
+      this.last = { x: cx / img.width, y: cy / img.height };
+      return { ok: true };
+    }
+    process(img) {
+      if (!this.t0) return { found: false, conf: 0 };
+      const g = this.gray(img), { w, h, k, t0, t1 } = this, sw = w - k, sh = h - k;
+      const sc = this.sc ||= new Float32Array(w * h);
+      let best = -9, bx = 0, by = 0;
+      for (let py = 0; py < sh; py++) for (let px = 0; px < sw; px++) {
+        let m = 0, q = 0, a = 0, b = 0;
+        for (let y2 = 0; y2 < k; y2++) {
+          let i = (py + y2) * w + px, j = y2 * k;
+          for (let x2 = 0; x2 < k; x2++, i++, j++) {
+            const v = g[i];
+            m += v;
+            q += v * v;
+            a += v * t0[j];
+            b += v * t1[j];
+          }
+        }
+        const sd = Math.sqrt(Math.max(1, q - m * m / (k * k)));
+        let s2 = Math.max(a, b) / sd;
+        if (sd / k < 5) s2 *= 0.5;
+        sc[py * w + px] = s2;
+        if (this.last) s2 -= Math.min(0.25, ((px + k / 2) / w - this.last.x) ** 2 + ((py + k / 2) / h - this.last.y) ** 2);
+        if (s2 > best) {
+          best = s2;
+          bx = px;
+          by = py;
+        }
+      }
+      const s = sc[by * w + bx], sub2 = (l, c, r) => {
+        const d = l - 2 * c + r;
+        return d < -1e-6 ? Math.max(-0.5, Math.min(0.5, 0.5 * (l - r) / d)) : 0;
+      };
+      if (s < 0.62) return { found: false, conf: Math.max(0, s) };
+      const dx = bx > 0 && bx < sw - 1 ? sub2(sc[by * w + bx - 1], s, sc[by * w + bx + 1]) : 0;
+      const dy = by > 0 && by < sh - 1 ? sub2(sc[(by - 1) * w + bx], s, sc[(by + 1) * w + bx]) : 0;
+      const x = (bx + dx + k / 2) / w, y = (by + dy + k / 2) / h;
+      if (s > 0.85) {
+        const p = this.patch(g, bx, by).t;
+        let n = 0;
+        this.t1 = this.t1.map((v, i) => {
+          const r = v * 0.92 + p[i] * 0.08;
+          n += r * r;
+          return r;
+        });
+        n = Math.sqrt(n);
+        this.t1 = this.t1.map((v) => v / n);
+      }
+      this.last = { x, y };
+      return { found: true, x, y, size: k / w, conf: Math.min(1, s) };
+    }
+  };
+
+  // js/webcam/camera.js
+  var WebcamSensor = class {
+    constructor() {
+      this.video = document.createElement("video");
+      this.video.muted = true;
+      this.video.playsInline = true;
+      this.canvas = document.createElement("canvas");
+      this.canvas.width = TRACK.w;
+      this.canvas.height = TRACK.h;
+      this.ctx = this.canvas.getContext("2d", { willReadFrequently: true });
+      this.tracker = null;
+      this.state = "off";
+      this.result = { found: false, conf: 0 };
+      this.lostFor = 9;
+      this.onframe = null;
+      this.lastT = -1;
+      this.stamp = 0;
+    }
+    get active() {
+      return this.state === "on";
+    }
+    get tracking() {
+      return this.active && this.tracker && this.lostFor < TRACK.lostAfter;
+    }
+    async start() {
+      if (this.active) return true;
+      if (!navigator.mediaDevices?.getUserMedia) {
+        this.state = "unavailable";
+        throw Object.assign(new Error("no api"), { name: "NotSupportedError" });
+      }
+      this.state = "asking";
+      try {
+        this.stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30 }, facingMode: "user" } });
+        this.video.srcObject = this.stream;
+        await this.video.play();
+        this.stream.getVideoTracks()[0].onended = () => {
+          this.stop();
+          this.state = "unavailable";
+        };
+        this.state = "on";
+        this.lostFor = 9;
+        return true;
+      } catch (e) {
+        this.stop();
+        this.state = "unavailable";
+        throw e;
+      }
+    }
+    stop() {
+      this.stream?.getTracks().forEach((t) => t.stop());
+      this.stream = null;
+      this.video.srcObject = null;
+      this.state = "off";
+      this.result = { found: false, conf: 0 };
+      this.lostFor = 9;
+    }
+    /** Dipanggil tiap frame layar; bekerja hanya bila ada frame kamera baru. */
+    poll(dt) {
+      if (!this.active) return;
+      this.lostFor += dt;
+      const v = this.video;
+      if (v.readyState < 2 || v.currentTime === this.lastT) return;
+      const now = performance.now(), fdt = Math.min(0.2, Math.max(8e-3, (now - this.stamp) / 1e3));
+      this.stamp = now;
+      this.lastT = v.currentTime;
+      const vw = v.videoWidth, vh = v.videoHeight, cw = Math.min(vw, vh * 4 / 3), ch = Math.min(vh, vw * 3 / 4);
+      this.ctx.drawImage(v, (vw - cw) / 2, (vh - ch) / 2, cw, ch, 0, 0, TRACK.w, TRACK.h);
+      this.image = this.ctx.getImageData(0, 0, TRACK.w, TRACK.h);
+      if (!this.tracker) return;
+      const r = this.result = this.tracker.process(this.image);
+      if (r.found) {
+        this.lostFor = 0;
+        r.mx = 1 - r.x;
+      }
+      this.onframe?.(r, fdt);
+    }
+    learn(method) {
+      if (!this.image) return { ok: false, reason: "Gambar kamera belum siap." };
+      const cx = TRACK.w / 2, cy = TRACK.h / 2;
+      if (method === "pattern") {
+        const t = new PatternTracker(), r2 = t.learn(this.image, cx, cy);
+        if (r2.ok) this.tracker = t;
+        return r2;
+      }
+      const r = ColorTracker.learn(this.image, cx, cy, 13);
+      if (r.ok) {
+        this.tracker = new ColorTracker(r.target);
+        r.clutter = this.tracker.learnBackground(this.image) || 0;
+      }
+      return r;
+    }
+    usePreset(p) {
+      this.tracker = new ColorTracker(p);
+      if (this.image) this.tracker.learnBackground(this.image);
+    }
+  };
+
+  // js/webcam/motion.js
+  var clamp2 = (v, a, b) => Math.max(a, Math.min(b, v));
+  var OneEuro = class {
+    constructor(minCut = 1.1, beta = 1.6) {
+      this.minCut = minCut;
+      this.beta = beta;
+      this.x = null;
+      this.dx = 0;
+    }
+    reset() {
+      this.x = null;
+      this.dx = 0;
+    }
+    next(v, dt) {
+      if (this.x === null) {
+        this.x = v;
+        return v;
+      }
+      const a = (c) => {
+        const t = 1 / (2 * Math.PI * c);
+        return 1 / (1 + t / dt);
+      };
+      const d = (v - this.x) / dt;
+      this.dx += a(1) * (d - this.dx);
+      this.x += a(this.minCut + this.beta * Math.abs(this.dx)) * (v - this.x);
+      return this.x;
+    }
+  };
+  var DEFAULT_CAL = { cx: 0.5, cy: 0.5, left: 0.22, right: 0.78, top: 0.24, bottom: 0.76 };
+  var MotionMapper = class {
+    constructor() {
+      this.cal = { ...DEFAULT_CAL };
+      this.sensitivity = 1;
+      this.curve = 1;
+      this.fx = new OneEuro();
+      this.fy = new OneEuro();
+      this.setSmoothing(1);
+      this.reset();
+    }
+    setSmoothing(s) {
+      for (const f of [this.fx, this.fy]) {
+        f.minCut = 1.2 / s;
+        f.beta = 1.8 / s;
+      }
+    }
+    setCalibration(c) {
+      this.cal = { ...DEFAULT_CAL, ...c };
+      this.reset();
+    }
+    reset() {
+      this.fx.reset();
+      this.fy.reset();
+      this.prev = null;
+      this.out = { u: 0, v: 0 };
+      this.jumps = 0;
+    }
+    axis(v, mid, lo, hi) {
+      let n = v < mid ? (v - mid) / Math.max(0.06, mid - lo) : (v - mid) / Math.max(0.06, hi - mid);
+      n *= this.sensitivity;
+      const m = Math.abs(n), dz = TRACK.deadZone;
+      if (m <= dz) return 0;
+      return Math.sign(n) * clamp2(((m - dz) / (1 - dz)) ** this.curve, 0, 1);
+    }
+    /** x sudah dicerminkan: kanan pemain = kanan layar. */
+    update(x, y, conf, dt) {
+      if (this.prev && Math.hypot(x - this.prev.x, y - this.prev.y) > 0.32 && conf < 0.8 && this.jumps < 4) {
+        this.jumps++;
+        return this.out;
+      }
+      this.jumps = 0;
+      this.prev = { x, y };
+      const c = this.cal;
+      this.out = { u: this.fx.next(this.axis(x, c.cx, c.left, c.right), dt), v: -this.fy.next(this.axis(y, c.cy, c.top, c.bottom), dt) };
+      return this.out;
+    }
+  };
+  var CAL_STEPS = [
+    { key: "center", title: "Arahkan ke tengah", hint: "Pegang nozzle di depan dada, lalu tahan." },
+    { key: "left", title: "Gerakkan ke kiri", hint: "Sejauh yang masih nyaman, lalu tahan." },
+    { key: "right", title: "Gerakkan ke kanan", hint: "Sejauh yang masih nyaman, lalu tahan." },
+    { key: "top", title: "Gerakkan ke atas", hint: "Angkat nozzle, lalu tahan." },
+    { key: "bottom", title: "Gerakkan ke bawah", hint: "Turunkan nozzle, lalu tahan." }
+  ];
+  var Calibrator = class {
+    constructor() {
+      this.step = 0;
+      this.data = {};
+      this.still = 0;
+      this.buf = [];
+      this.done = false;
+    }
+    valid(x, y) {
+      const k = CAL_STEPS[this.step].key, d = this.data, m = 0.1;
+      return k === "center" ? x > 0.2 && x < 0.8 && y > 0.15 && y < 0.85 : k === "left" ? x < d.cx - m : k === "right" ? x > d.cx + m : k === "top" ? y < d.cy - m : y > d.cy + m;
+    }
+    update(x, y, dt) {
+      if (this.done) return 0;
+      this.buf.push([x, y]);
+      if (this.buf.length > 10) this.buf.shift();
+      const mx = this.buf.reduce((s, b) => s + b[0], 0) / this.buf.length, my = this.buf.reduce((s, b) => s + b[1], 0) / this.buf.length;
+      const spread = Math.max(...this.buf.map((b) => Math.hypot(b[0] - mx, b[1] - my)));
+      if (this.valid(mx, my) && spread < 0.035 && this.buf.length > 5) this.still += dt;
+      else this.still = Math.max(0, this.still - dt * 2);
+      if (this.still >= 1.1) this.capture(mx, my);
+      return Math.min(1, this.still / 1.1);
+    }
+    lost() {
+      this.still = 0;
+      this.buf = [];
+    }
+    capture(x, y) {
+      if (this.done || !this.valid(x, y)) return false;
+      const k = CAL_STEPS[this.step].key, d = this.data;
+      if (k === "center") {
+        d.cx = x;
+        d.cy = y;
+      } else if (k === "left" || k === "right") d[k] = x;
+      else d[k] = y;
+      this.still = 0;
+      this.buf = [];
+      if (++this.step >= CAL_STEPS.length) this.done = true;
+      return true;
+    }
+  };
+
+
+return {ColorTracker,PatternTracker,WebcamSensor,MotionMapper,Calibrator,CAL_STEPS,PRESETS,DEFAULT_CAL}})();
+const cam=new FH.WebcamSensor(),mapper=new FH.MotionMapper(),view=$('view'),feedCv=$('feed');
+let ctl=null,ready=false,stage=null,method='color',cal=null,calP=0,wait=0,err='',busy=false,mapping=false,wasLost=false,sprayT=0;
+const store={get(){try{return JSON.parse(localStorage.getItem('padamkan.kalibrasi'))}catch(e){return null}},set(v){try{localStorage.setItem('padamkan.kalibrasi',JSON.stringify(v))}catch(e){}}};
+let lastCal=store.get();
+const lost=()=>ctl==='cam'&&!cam.tracking;
+function beep(f){if(!audio||audio.state!=='running')return;const t=audio.currentTime,o=audio.createOscillator(),a=audio.createGain();o.frequency.value=f;a.gain.setValueAtTime(.18,t);a.gain.exponentialRampToValueAtTime(.001,t+.25);o.connect(a).connect(audio.destination);o.start(t);o.stop(t+.26)}
+function lock(){beep(660);setTimeout(()=>beep(988),90)}
+function speak(t){try{const s=window.speechSynthesis,v=s&&s.getVoices().find(v=>/^id/i.test(v.lang)&&v.localService);if(!v)return;s.cancel();const u=new SpeechSynthesisUtterance(t);u.voice=v;u.lang=v.lang;s.speak(u)}catch(e){}}
+function applyLevel(){mapper.curve=lv.curve;mapper.setSmoothing(lv.smooth)}
+function menuUI(msg){const cm=ctl==='cam'&&ready;$('recal').hidden=!cm;$('mouse').hidden=ctl==='manual';if(!ctl)$('go').textContent='Kalibrasi nozzle';$('cst').textContent=msg||(cm?'Nozzle siap. Kalau bidikan kurang pas, kalibrasi ulang.':ctl==='manual'?'Mode mouse. Gerakkan mouse atau tekan tombol panah.':'Webcam perlu mengenali nozzle dulu. Prosesnya kurang dari satu menit.');$('camset').hidden=ctl!=='manual';view.hidden=$('mid').hidden=!(cm&&!stage)}
+function openSetup(){sound();run=false;mapping=false;err='';$('menu').hidden=true;view.hidden=$('mid').hidden=true;$('setup').hidden=false;cam.tracker=null;to(cam.active?'learn':'off');if(!cam.active)camStart()}
+function closeSetup(msg){stage=null;$('setup').hidden=true;$('menu').hidden=false;menuUI(msg)}
+function to(s){stage=s;$('setup').classList.toggle('test',s==='test');render()}
+async function camStart(){busy=true;err='';render();try{await cam.start();busy=false;if(stage)to('learn');else cam.stop()}
+catch(e){busy=false;err=e.name==='NotFoundError'?'Tidak ada webcam di perangkat ini.':e.name==='NotReadableError'?'Webcam sedang dipakai aplikasi lain. Tutup aplikasi itu, lalu coba lagi.':e.name==='NotSupportedError'?'Browser ini tidak mengizinkan webcam. Pakai Chrome atau Edge.':'Webcam belum diizinkan. Izinkan lewat ikon kamera di bilah alamat, lalu coba lagi.';render()}}
+function useCal(c){mapper.setCalibration(c);applyLevel();mapping=true;wasLost=false;ctl='cam';to('test')}
+cam.onframe=(r,dt)=>{if(mapping&&r.found){if(wasLost)mapper.reset();wasLost=false;mapper.update(r.mx,r.y,r.conf,dt)}else if(mapping&&!cam.tracking)wasLost=true;
+if(stage==='cal'&&cal){if(!r.found)return cal.lost();const st=cal.step;calP=cal.update(r.mx,r.y,dt);if(cal.step!==st){lock();cal.done?finishCal():render()}}};
+function finishCal(){lastCal={...cal.data};store.set(lastCal);speak('Kalibrasi selesai');useCal(lastCal)}
+const ACT={camstart:camStart,manual(){cam.stop();mapping=false;ready=false;ctl='manual';$('go').textContent='Mulai';closeSetup()},
+learn(){err='';wait=3;render()},preset(b){cam.usePreset(FH.PRESETS[+b.dataset.i]);err='';render()},
+calstart(){cal=new FH.Calibrator();calP=0;mapping=false;to('cal')},
+calsave(){const r=cam.result;if(r.found&&cal.capture(r.mx,r.y)){lock();cal.done?finishCal():render()}else{err=r.found?'Gerakkan sedikit lebih jauh, lalu simpan lagi.':'Nozzle belum terlihat kamera.';render()}},
+callast(){useCal(lastCal)},calskip(){useCal({...FH.DEFAULT_CAL})},relearn(){cam.tracker=null;mapping=false;to('learn')},
+done(){ready=true;$('go').textContent='Mulai';closeSetup()},close(){cam.stop();mapping=false;ready=false;ctl=null;closeSetup()}};
+$('setup').onclick=e=>{const b=e.target.closest('[data-a]');if(b&&!b.disabled)ACT[b.dataset.a](b)};
+function render(){if(!stage)return;const w=err?`<p class="warn" role="alert">${err}</p>`:'',B=(a,t,c='',x='')=>`<button class="${c}" data-a="${a}" ${x}>${t}</button>`;
+$('stitle').textContent={off:'Siapkan webcam',learn:'Kenalkan nozzle',cal:'Kalibrasi gerakan',test:'Coba gerakkan!'}[stage];let h='';
+if(stage==='off')h=`<p>Izinkan webcam saat browser bertanya. Gambar hanya diolah di perangkat ini, tidak direkam dan tidak dikirim.</p>${w}${B('camstart',busy?'Menunggu izin…':'Nyalakan webcam','',busy?'disabled':'')}${B('manual','Main dengan mouse','alt')}`;
+if(stage==='learn'){const has=!!cam.tracker;
+h=`<p>${has?'Gerakkan nozzle. Lingkaran hijau harus mengikutinya. Kalau tidak, kenali ulang.':'Taruh ujung nozzle yang berwarna terang di dalam lingkaran kuning.'}</p>${w}${B('learn',`<span id="waitn">${has?'Kenali ulang':'Kenali nozzle'}</span>`,has?'alt':'')}${has?B('calstart','Lanjut kalibrasi','','id="lnext"'):''}${has&&lastCal?B('callast','Pakai kalibrasi terakhir','alt'):''}${`<p>Atau pilih warna lakbannya:</p><div class="sw">${FH.PRESETS.map((p,i)=>B('preset',`<i style="background:${p.css}"></i>${p.name}`,'alt',`data-i="${i}"`)).join('')}</div>`}`}
+if(stage==='cal'){const s=FH.CAL_STEPS[cal.step];h=`<div class="dots">${FH.CAL_STEPS.map((_,i)=>`<i class="${i<cal.step?'d':i===cal.step?'n':''}"></i>`).join('')}</div><b class="t">${s.title}</b><p>${s.hint}</p><div class="prog"><i id="calprog"></i></div>${w}${B('calsave','Simpan posisi ini','alt')}${B('calskip','Lewati, pakai ukuran umum','link')}`;err='';speak(s.title)}
+if(stage==='test')h=`<p>Crosshair mengikuti nozzle. Sudah pas?</p>${B('done','Sudah pas')}<div class="tabs">${B('calstart','Ulangi','alt')}${B('relearn','Kenali lagi','alt')}</div>`;
+$('sbody').innerHTML=h}
+function feed(cv){const x=cv.getContext('2d'),w=cv.width,h=cv.height,v=cam.video;x.fillStyle='#0b1226';x.fillRect(0,0,w,h);if(!cam.active||v.readyState<2)return;
+const vw=v.videoWidth,vh=v.videoHeight,cw=Math.min(vw,vh*4/3),ch=Math.min(vh,vw*3/4),k=w/192;x.save();x.translate(w,0);x.scale(-1,1);x.drawImage(v,(vw-cw)/2,(vh-ch)/2,cw,ch,0,0,w,h);x.restore();
+const circ=(a,b,r,col)=>{x.beginPath();x.arc(a,b,r,0,7);x.lineWidth=5*k;x.strokeStyle='#10263acc';x.stroke();x.lineWidth=2.5*k;x.strokeStyle=col;x.stroke()};
+if(stage==='learn')circ(w/2,h/2,13*k,'#ffc93c');
+if(stage==='test'){const c=mapper.cal;x.setLineDash([5*k,4*k]);x.lineWidth=1.6*k;x.strokeStyle='#fff';x.strokeRect(c.left*w,c.top*h,(c.right-c.left)*w,(c.bottom-c.top)*h);x.setLineDash([])}
+if(cam.tracker&&cam.result.found)circ(cam.result.mx*w,cam.result.y*h,Math.max(8,cam.result.size*w*.75),'#3dff8a')}
+function setupTick(dt){if(cam.state==='unavailable'&&ctl==='cam'){mapping=ready=false;ctl=null;if(run){run=false;fireAudio(0,false,false)}cam.state='off';if(stage){err='Webcam terputus. Sambungkan lagi.';to('off')}else{$('menu').hidden=false;menuUI('Webcam terputus. Sambungkan lagi, lalu kalibrasi.')}}
+if(!stage){if(!view.hidden)feed(view);return}
+if(wait>0){wait-=dt;const e=$('waitn');if(e)e.textContent=`Tahan di lingkaran… ${Math.max(1,Math.ceil(wait))}`;
+if(wait<=0&&stage==='learn'){const r=cam.learn(method);err=r.ok?(r.clutter>.06?'Warna ini juga banyak di latar. Kalau lingkaran hijau salah tempat, ganti warna lakban.':''):r.reason;if(r.ok)lock();render()}}
+feed(feedCv);const t=cam.tracking,chip=$('chip');chip.textContent=!cam.active?'Webcam mati':!cam.tracker?'Webcam menyala':t?'Nozzle terdeteksi':'Nozzle hilang';chip.className=t?'ok':cam.active&&cam.tracker?'bad':'';
+if($('calprog'))$('calprog').style.width=calP*100+'%';if($('lnext'))$('lnext').disabled=!t}
+function camAim(dt){cam.poll(dt);setupTick(dt);if(ctl!=='cam'||!mapping||!cam.tracking)return;
+const a=wins[0],b=wins[11],x0=a.x-60,x1=b.x+b.w+60,y0=a.y-40,y1=b.y+b.h+40,k=1-Math.exp(-26*dt),cl=(v,p,q)=>Math.max(p,Math.min(q,v));
+aim.x+=(cl((x0+x1)/2+mapper.out.u*(x1-x0)/2,0,W)-aim.x)*k;aim.y+=(cl((y0+y1)/2-mapper.out.v*(y1-y0)/2,0,H)-aim.y)*k}
+$('mid').onclick=()=>{if(!cam.tracking)return;const c=mapper.cal,dx=cam.result.mx-c.cx,dy=cam.result.y-c.cy;mapper.setCalibration({cx:c.cx+dx,left:c.left+dx,right:c.right+dx,cy:c.cy+dy,top:c.top+dy,bottom:c.bottom+dy});lock()};
+const inFire=w=>w.f>0&&aim.x>w.x-14*lv.hit&&aim.x<w.x+w.w+14*lv.hit&&aim.y>w.y-24*lv.hit&&aim.y<w.y+w.h+14*lv.hit;
+function onFire(dt){sprayT=wins.some(inFire)?.2:Math.max(0,sprayT-dt);return sprayT>0}
+function pick(n){lv=LEVELS.find(l=>l.n===n)||LEVELS[0];level=lv.n;applyLevel();document.querySelectorAll('#levels button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.n===level))}
+$('levels').innerHTML=LEVELS.map(l=>`<button data-n="${l.n}"><b>${l.age}</b><span>${l.name} (${l.diff})</span><small>${l.note}</small></button>`).join('');
+document.querySelectorAll('#levels button').forEach(b=>b.onclick=()=>pick(+b.dataset.n));pick(1);
+$('go').onclick=()=>ctl?start():openSetup();$('recal').onclick=$('camset').onclick=openSetup;$('mouse').onclick=()=>{sound();ACT.manual()};menuUI();
+size();aim={x:W/2,y:H/2};[1,6,11].forEach(i=>wins[i].f=.8);requestAnimationFrame(loop);
+</script>
